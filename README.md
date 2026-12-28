@@ -32,8 +32,8 @@ You need macOS 14 or later and a Mac with a backlit built-in keyboard.
 
 For Macs with Apple silicon:
 
-1. Download [KeyGlow.zip](https://github.com/diogocsilva12/keyglow/releases/latest/download/KeyGlow.zip), unzip it, and move KeyGlow to Applications.
-2. Open it. macOS blocks it the first time, because the app is not notarized by Apple.
+1. Download [**KeyGlow.dmg**](https://github.com/diogocsilva12/keyglow/releases/latest/download/KeyGlow.dmg), open it, and drag KeyGlow onto Applications.
+2. Open KeyGlow from Applications. macOS blocks it the first time, because the app is not notarized by Apple.
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
 
 ### Build from source

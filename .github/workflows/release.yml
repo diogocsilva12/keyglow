@@ -19,10 +19,11 @@ jobs:
         run: ./scripts/build-app.sh
         env:
           VERSION: ${{ github.ref_name }}
+      - name: Build disk image
+        run: ./scripts/make-dmg.sh
       - name: Publish release
         run: |
-          ditto -c -k --keepParent build/KeyGlow.app KeyGlow.zip
-          gh release create "$GITHUB_REF_NAME" KeyGlow.zip --verify-tag \
+          gh release create "$GITHUB_REF_NAME" build/KeyGlow.dmg --verify-tag \
             --title "KeyGlow ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

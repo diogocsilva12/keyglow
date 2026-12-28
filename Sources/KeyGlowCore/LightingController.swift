@@ -50,6 +50,7 @@ public final class LightingController {
     private static let framesPerSecond = 30.0
 
     @ObservationIgnored private let backlight: any Backlight
+    @ObservationIgnored private let keyPresses: any KeyPressDetector
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var time = 0.0
     @ObservationIgnored private var isAsleep = false
@@ -57,8 +58,9 @@ public final class LightingController {
     @ObservationIgnored private var lastFrame = 0.0
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
 
-    public init(backlight: any Backlight, defaults: UserDefaults = .standard) {
+    public init(backlight: any Backlight, keyPresses: any KeyPressDetector, defaults: UserDefaults = .standard) {
         self.backlight = backlight
+        self.keyPresses = keyPresses
         self.defaults = defaults
         isOn = defaults.object(forKey: Key.isOn) == nil || defaults.bool(forKey: Key.isOn)
         effect = defaults.string(forKey: Key.effect).flatMap(Effect.init) ?? .breathing
@@ -93,7 +95,11 @@ public final class LightingController {
 
     /// Moves the current effect forward and writes the resulting brightness.
     func advance(by seconds: Double) {
-        time += seconds * speed
+        if effect.isTriggeredByKeys, keyPresses.wasKeyPressed() {
+            time = 0
+        } else {
+            time += seconds * speed
+        }
         writeFrame()
     }
 

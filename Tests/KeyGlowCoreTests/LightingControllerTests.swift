@@ -17,10 +17,20 @@ private final class FakeBacklight: Backlight {
     func setIdleDimmingSuspended(_ suspended: Bool) { isIdleDimmingSuspended = suspended }
 }
 
+@MainActor
+private final class FakeKeys: KeyPressDetector {
+    var isPressed = false
+    func wasKeyPressed() -> Bool {
+        defer { isPressed = false }
+        return isPressed
+    }
+}
+
 /// Serialized because the tests share one defaults suite.
 @MainActor
 @Suite(.serialized) struct LightingControllerTests {
     private let light = FakeBacklight()
+    private let keys = FakeKeys()
     private let defaults: UserDefaults
 
     init() {
@@ -32,7 +42,7 @@ private final class FakeBacklight: Backlight {
     private func makeController(_ effect: Effect, intensity: Double = 1) -> LightingController {
         defaults.set(effect.rawValue, forKey: "effect")
         defaults.set(intensity, forKey: "intensity")
-        return LightingController(backlight: light, defaults: defaults)
+        return LightingController(backlight: light, keyPresses: keys, defaults: defaults)
     }
 
     @Test func takesOverAndHandsBack() {
@@ -56,7 +66,7 @@ private final class FakeBacklight: Backlight {
         let crashed = makeController(.steady, intensity: 0.9)
         #expect(light.brightness == 0.9)
 
-        let relaunched = LightingController(backlight: light, defaults: defaults)
+        let relaunched = LightingController(backlight: light, keyPresses: keys, defaults: defaults)
         relaunched.shutDown()
         #expect(light.brightness == 0.2)
         #expect(light.isAutoBrightnessEnabled)
@@ -66,7 +76,7 @@ private final class FakeBacklight: Backlight {
     @Test func staysOffWhenRelaunchedOff() {
         makeController(.breathing).isOn = false
         light.writes = []
-        let relaunched = LightingController(backlight: light, defaults: defaults)
+        let relaunched = LightingController(backlight: light, keyPresses: keys, defaults: defaults)
         #expect(!relaunched.isOn)
         #expect(light.writes.isEmpty)
     }
@@ -120,6 +130,31 @@ private final class FakeBacklight: Backlight {
         controller.effect = .breathing
         controller.syncIntensityFromSystem()
         #expect(controller.intensity == 0.8)
+        controller.shutDown()
+    }
+
+    @Test func keyPressRestartsTheKeyPulse() {
+        let controller = makeController(.keyPulse)
+        for _ in 0..<60 { controller.advance(by: 1.0 / 30) }
+        let resting = light.brightness
+        #expect(resting < 0.05)
+
+        keys.isPressed = true
+        controller.advance(by: 1.0 / 30)
+        #expect(light.brightness == 1)
+
+        for _ in 0..<60 { controller.advance(by: 1.0 / 30) }
+        #expect(light.brightness == resting)
+        controller.shutDown()
+    }
+
+    @Test func otherEffectsIgnoreKeyPresses() {
+        let controller = makeController(.breathing)
+        controller.advance(by: 1)
+        let before = light.brightness
+        keys.isPressed = true
+        controller.advance(by: 0)
+        #expect(light.brightness == before)
         controller.shutDown()
     }
 }

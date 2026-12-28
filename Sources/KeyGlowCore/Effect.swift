@@ -6,9 +6,12 @@ import Foundation
 /// keyboard over time. None of them can vary individual keys.
 public enum Effect: String, CaseIterable, Identifiable, Sendable {
     case steady, breathing, wave, heartbeat, candle, blink
+    case keyPulse = "key pulse"
 
     public var id: Self { self }
     public var isAnimated: Bool { self != .steady }
+    /// Restarts from time zero on every key press, instead of repeating by itself.
+    public var isTriggeredByKeys: Bool { self == .keyPulse }
 
     /// Seconds in one cycle at normal speed. For non-repeating effects, a representative span.
     public var cycle: Double {
@@ -19,6 +22,7 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
         case .heartbeat: 1.4
         case .candle: 6
         case .blink: 1
+        case .keyPulse: 1.2
         }
     }
 
@@ -44,6 +48,10 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
             return 0.72 + 0.28 * flicker
         case .blink:
             return phase < 0.5 ? 1 : 0
+        case .keyPulse:
+            // Full brightness on the press, then a fade to a dim glow. The fade is slow enough
+            // that fast typing keeps the light up instead of making it flash.
+            return 0.2 + 0.8 * (1 - smoothstep(min(time / cycle, 1)))
         }
     }
 }

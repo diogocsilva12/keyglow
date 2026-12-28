@@ -20,7 +20,9 @@ struct KeyGlowApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let controller = SystemBacklight().map { LightingController(backlight: $0) }
+    let controller = SystemBacklight().map {
+        LightingController(backlight: $0, keyPresses: BuiltInKeyPressDetector())
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let center = NSWorkspace.shared.notificationCenter

@@ -11,12 +11,11 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 16) {
             header
             VStack(spacing: 16) {
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(Effect.allCases) { effect in
-                        EffectTile(effect: effect, isSelected: controller.effect == effect) {
-                            controller.effect = effect
-                        }
+                VStack(spacing: 8) {
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(Effect.allCases.filter { !$0.isTriggeredByKeys }, content: tile)
                     }
+                    ForEach(Effect.allCases.filter(\.isTriggeredByKeys), content: tile)
                 }
                 sliders
             }
@@ -46,6 +45,12 @@ struct PanelView: View {
             Toggle("Control the keyboard light", isOn: $controller.isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()
+        }
+    }
+
+    private func tile(_ effect: Effect) -> some View {
+        EffectTile(effect: effect, isSelected: controller.effect == effect) {
+            controller.effect = effect
         }
     }
 
@@ -108,6 +113,8 @@ private struct EffectCurve: Shape {
     let effect: Effect
 
     private static let seconds = 5.0
+    /// Example key presses, to show how a triggered effect responds to typing.
+    private static let samplePresses = [0.4, 1.9, 2.3, 2.6, 4.1]
 
     func path(in rect: CGRect) -> Path {
         let steps = Int(rect.width * 2)
@@ -116,9 +123,15 @@ private struct EffectCurve: Shape {
             path.addLines((0...steps).map { step in
                 let fraction = Double(step) / Double(steps)
                 return CGPoint(x: rect.minX + rect.width * fraction,
-                               y: rect.maxY - rect.height * effect.level(at: fraction * Self.seconds))
+                               y: rect.maxY - rect.height * level(at: fraction * Self.seconds))
             })
         }
+    }
+
+    private func level(at time: Double) -> Double {
+        guard effect.isTriggeredByKeys else { return effect.level(at: time) }
+        let lastPress = Self.samplePresses.last { $0 <= time } ?? -.infinity
+        return effect.level(at: time - lastPress)
     }
 }
 

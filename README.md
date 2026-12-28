@@ -26,7 +26,19 @@ When you switch KeyGlow off or quit it, macOS gets back your original brightness
 
 ## Install
 
-You need macOS 14 or later, a Mac with a backlit built-in keyboard, and the Xcode Command Line Tools (`xcode-select --install`).
+You need macOS 14 or later and a Mac with a backlit built-in keyboard.
+
+### Download
+
+For Macs with Apple silicon:
+
+1. Download [KeyGlow.zip](https://github.com/diogocsilva12/keyglow/releases/latest/download/KeyGlow.zip), unzip it, and move KeyGlow to Applications.
+2. Open it. macOS blocks it the first time, because the app is not notarized by Apple.
+3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
+
+### Build from source
+
+This needs the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/diogocsilva12/keyglow.git
@@ -35,6 +47,8 @@ cd keyglow
 cp -R build/KeyGlow.app /Applications/
 open /Applications/KeyGlow.app
 ```
+
+### Use
 
 KeyGlow has no Dock icon. Click the light icon in the menu bar to open the panel. To start it with your Mac, turn on **Open at login** after moving the app to Applications.
 
@@ -67,6 +81,15 @@ If KeyGlow crashes, open it again and quit it to restore your original settings.
 ```
 
 Use this script instead of `swift test`. The Command Line Tools keep the Testing framework outside the default search path, and the script points to it.
+
+Every push and pull request is tested and built by GitHub Actions. To publish a new version, push a tag:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+That tests and builds the app, then publishes it on the [Releases](https://github.com/diogocsilva12/keyglow/releases) page.
 
 ## License
 

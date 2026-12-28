@@ -6,7 +6,7 @@ KeyGlow is a small macOS menu bar app that controls the light under your Mac's b
 
 <p align="center">
   <img src="assets/panel-light.png" width="320" alt="KeyGlow panel in light mode with the Breathing effect selected">
-  <img src="assets/panel-dark.png" width="320" alt="KeyGlow panel in dark mode with the Key Pulse effect selected">
+  <img src="assets/panel-dark.png" width="320" alt="KeyGlow panel in dark mode with the Music effect selected">
 </p>
 
 ## Effects
@@ -20,14 +20,17 @@ KeyGlow is a small macOS menu bar app that controls the light under your Mac's b
 | Candle | Flickers softly and never visibly repeats |
 | Blink | Switches on and off |
 | Key Pulse | Lights up on each key press, then fades to a dim glow |
+| Music | Moves with whatever your Mac is playing, in Spotify or any other app: hits flare, quiet parts dim |
 
-**Intensity** sets the peak brightness and **Speed** sets the tempo. Speed is capped so that no effect reaches three flashes per second.
+**Intensity** sets the peak brightness and **Speed** sets the tempo. For Key Pulse, it sets how quickly each pulse fades. Music sets its own pace. Every effect stays below three flashes per second.
 
-When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. The app needs no special permissions and makes no network requests. Key Pulse can tell that a key was pressed, but not which one.
+When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. The app makes no network requests. Key Pulse can tell that a key was pressed, but not which one.
+
+Music is the only effect that needs a permission. The first time you choose it, macOS asks whether KeyGlow may record system audio. KeyGlow measures the sound as it plays and keeps none of it, and it does not use the microphone. It listens only while Music is selected and the display is awake. After an update, macOS may ask again.
 
 ## Install
 
-You need macOS 14 or later and a Mac with a backlit built-in keyboard.
+You need macOS 14.2 or later and a Mac with a backlit built-in keyboard.
 
 ### Download
 
@@ -70,6 +73,8 @@ External keyboards are ignored, including for Key Pulse.
 | [`LightingController.swift`](Sources/KeyGlowCore/LightingController.swift) | Runs the animation at 30 frames per second, and takes and returns control of the light |
 | [`Backlight.swift`](Sources/KeyGlowCore/Backlight.swift) | Talks to the keyboard through Apple's private `CoreBrightness` framework |
 | [`KeyPressDetector.swift`](Sources/KeyGlowCore/KeyPressDetector.swift) | Detects presses on the built-in keyboard from totals macOS already keeps, without receiving key events |
+| [`MusicListener.swift`](Sources/KeyGlowCore/MusicListener.swift) | Hears the Mac's audio output through a Core Audio tap |
+| [`MusicFollower.swift`](Sources/KeyGlowCore/MusicFollower.swift) | Turns that sound into brightness, with bass counting most |
 | [`PanelView.swift`](Sources/KeyGlow/PanelView.swift) | The menu bar panel, which draws each effect's real curve |
 
 Apple offers no public API for the keyboard light, so a macOS update could break KeyGlow. If the controls it needs are missing, the app shows a message instead of the panel.

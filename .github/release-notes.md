@@ -1,3 +1,5 @@
+Already on 1.3.0 or later? Click **Check for Updates** in the KeyGlow panel.
+
 ## Install
 
 Needs a Mac with Apple silicon, macOS 14.2 or later, and a backlit built-in keyboard.

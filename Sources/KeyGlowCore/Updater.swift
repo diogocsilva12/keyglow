@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// Checks GitHub for a newer version and installs it, only when asked to.
+/// Checks GitHub for a newer version, and installs it when asked to.
 @MainActor
 @Observable
 public final class Updater {
@@ -16,22 +16,51 @@ public final class Updater {
     public let currentVersion: String
 
     @ObservationIgnored private let app: URL
+    @ObservationIgnored private let findLatest: () async throws -> Release
 
-    public init(app: Bundle = .main) {
+    public convenience init(app: Bundle = .main) {
+        self.init(app: app) {
+            // The shared session could answer from its cache and hide a new release.
+            let request = URLRequest(url: Release.latest, cachePolicy: .reloadIgnoringLocalCacheData)
+            return try JSONDecoder().decode(Release.self, from: await Self.data(for: request))
+        }
+    }
+
+    init(app: Bundle, findLatest: @escaping () async throws -> Release) {
         self.app = app.bundleURL
+        self.findLatest = findLatest
         currentVersion = app.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
     public func check() async {
         status = .checking
         do {
-            // The shared session could answer from its cache and hide a new release.
-            let request = URLRequest(url: Release.latest, cachePolicy: .reloadIgnoringLocalCacheData)
-            let release = try JSONDecoder().decode(Release.self, from: await Self.data(for: request))
+            let release = try await findLatest()
             status = release.isNewer(than: currentVersion) ? .available(release) : .upToDate
         } catch {
             status = .checkFailed
         }
+    }
+
+    /// Checks now and then once a day, for as long as the app runs.
+    public func checkDaily() async {
+        while !Task.isCancelled {
+            let didCheck = await checkQuietly()
+            // At login, the network may not be up yet.
+            try? await Task.sleep(for: .seconds(didCheck ? 24 * 3_600 : 3_600))
+        }
+    }
+
+    /// Reports only a newer version, because nobody asked for this check. Returns false if it failed.
+    func checkQuietly() async -> Bool {
+        guard let release = try? await findLatest() else { return false }
+        switch status {
+        case .idle, .checkFailed, .upToDate, .available:
+            if release.isNewer(than: currentVersion) { status = .available(release) }
+        case .checking, .installing, .installFailed:
+            break
+        }
+        return true
     }
 
     /// Replaces the app on disk. Returns true if it must now be reopened to run the new version.

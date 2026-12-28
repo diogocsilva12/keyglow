@@ -7,14 +7,25 @@ struct KeyGlowApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra("KeyGlow", systemImage: "light.max") {
+        MenuBarExtra {
             if let controller = delegate.controller {
                 PanelView(controller: controller, updater: delegate.updater)
             } else {
                 UnsupportedView(updater: delegate.updater)
             }
+        } label: {
+            MenuBarLabel(updater: delegate.updater)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+private struct MenuBarLabel: View {
+    let updater: Updater
+
+    var body: some View {
+        Image(systemName: "light.max").accessibilityLabel("KeyGlow")
+        if case .available = updater.status { Text("Update") }
     }
 }
 
@@ -35,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A background wake leaves the display off, so only the display waking counts.
         center.addObserver(self, selector: #selector(didWake),
                            name: NSWorkspace.screensDidWakeNotification, object: nil)
+        Task { await updater.checkDaily() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

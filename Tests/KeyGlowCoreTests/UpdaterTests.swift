@@ -59,4 +59,28 @@ import Testing
         #expect(try version() == "new")
         #expect(try files.contentsOfDirectory(atPath: folder.path).sorted() == ["Installed.app", "KeyGlow.dmg", "source"])
     }
+
+    @MainActor @Test func dailyCheckReportsOnlyANewerVersion() async {
+        // A bundle without a version counts as version 0.
+        let folder = Bundle(path: "/System")!
+        var found: Release?
+        let updater = Updater(app: folder) {
+            guard let found else { throw URLError(.notConnectedToInternet) }
+            return found
+        }
+        #expect(await !updater.checkQuietly())
+        #expect(updater.status == .idle)
+
+        found = release("0")
+        #expect(await updater.checkQuietly())
+        #expect(updater.status == .idle)
+
+        found = release("1.4.0")
+        #expect(await updater.checkQuietly())
+        #expect(updater.status == .available(release("1.4.0")))
+
+        found = nil
+        await updater.check()
+        #expect(updater.status == .checkFailed)
+    }
 }

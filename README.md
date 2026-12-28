@@ -1,0 +1,73 @@
+![KeyGlow: bring your Mac's keyboard light to life](assets/banner.jpg)
+
+> *"How to waste your Christmas Claude token bonus: teach a keyboard to breathe."*
+
+KeyGlow is a small macOS menu bar app that controls the light under your Mac's built-in keyboard and animates it.
+
+<p align="center">
+  <img src="assets/panel-light.png" width="320" alt="KeyGlow panel in light mode with the Breathing effect selected">
+  <img src="assets/panel-dark.png" width="320" alt="KeyGlow panel in dark mode with the Wave effect selected">
+</p>
+
+## Effects
+
+| Effect | What the light does |
+| --- | --- |
+| Steady | Stays at one brightness |
+| Breathing | Fades slowly in and out |
+| Wave | Swells quickly and recedes slowly, with crests of different heights |
+| Heartbeat | Beats twice, then rests |
+| Candle | Flickers softly and never visibly repeats |
+| Blink | Switches on and off |
+
+**Intensity** sets the peak brightness and **Speed** sets the tempo. Speed is capped so that no effect reaches three flashes per second.
+
+When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. The app needs no special permissions and makes no network requests.
+
+## Install
+
+You need macOS 14 or later, a Mac with a backlit built-in keyboard, and the Xcode Command Line Tools (`xcode-select --install`).
+
+```bash
+git clone https://github.com/diogocsilva12/keyglow.git
+cd keyglow
+./scripts/build-app.sh
+cp -R build/KeyGlow.app /Applications/
+open /Applications/KeyGlow.app
+```
+
+KeyGlow has no Dock icon. Click the light icon in the menu bar to open the panel. To start it with your Mac, turn on **Open at login** after moving the app to Applications.
+
+## Hardware limits
+
+Tested on a MacBook Air (M1, 2020) with macOS 26. On that Mac:
+
+- **No color.** The light is a single white LED channel with no color setting.
+- **No per-key effects.** The whole keyboard is one light zone, so light cannot travel across the keys or spread out from a key you press.
+
+External keyboards are ignored.
+
+## How it works
+
+| File | Role |
+| --- | --- |
+| [`Effect.swift`](Sources/KeyGlowCore/Effect.swift) | Defines each effect as brightness over time |
+| [`LightingController.swift`](Sources/KeyGlowCore/LightingController.swift) | Runs the animation at 30 frames per second, and takes and returns control of the light |
+| [`Backlight.swift`](Sources/KeyGlowCore/Backlight.swift) | Talks to the keyboard through Apple's private `CoreBrightness` framework |
+| [`PanelView.swift`](Sources/KeyGlow/PanelView.swift) | The menu bar panel, which draws each effect's real curve |
+
+Apple offers no public API for the keyboard light, so a macOS update could break KeyGlow. If the controls it needs are missing, the app shows a message instead of the panel.
+
+If KeyGlow crashes, open it again and quit it to restore your original settings.
+
+## Development
+
+```bash
+./scripts/test.sh
+```
+
+Use this script instead of `swift test`. The Command Line Tools keep the Testing framework outside the default search path, and the script points to it.
+
+## License
+
+[MIT](LICENSE)

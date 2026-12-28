@@ -4,6 +4,7 @@ import SwiftUI
 
 struct PanelView: View {
     @Bindable var controller: LightingController
+    let updater: Updater
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -32,6 +33,7 @@ struct PanelView: View {
                 Spacer()
                 QuitButton()
             }
+            UpdateRow(updater: updater)
         }
         .padding(16)
         .frame(width: 300)
@@ -168,12 +170,16 @@ private struct NoMusicHint: View {
 }
 
 struct UnsupportedView: View {
+    let updater: Updater
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Can't control this keyboard").font(.headline)
             Text("KeyGlow found no built-in keyboard light, or this version of macOS changed how it is controlled.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // A newer version may support this macOS.
+            UpdateRow(updater: updater)
             QuitButton()
         }
         .padding(16)

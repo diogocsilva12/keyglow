@@ -9,9 +9,9 @@ struct KeyGlowApp: App {
     var body: some Scene {
         MenuBarExtra("KeyGlow", systemImage: "light.max") {
             if let controller = delegate.controller {
-                PanelView(controller: controller)
+                PanelView(controller: controller, updater: delegate.updater)
             } else {
-                UnsupportedView()
+                UnsupportedView(updater: delegate.updater)
             }
         }
         .menuBarExtraStyle(.window)
@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = SystemBacklight().map {
         LightingController(backlight: $0, keyPresses: BuiltInKeyPressDetector(), music: SystemMusicListener())
     }
+
+    let updater = Updater()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let center = NSWorkspace.shared.notificationCenter

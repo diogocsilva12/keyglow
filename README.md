@@ -4,6 +4,10 @@
 
 KeyGlow is a small macOS menu bar app that controls the light under your Mac's built-in keyboard and animates it.
 
+[![A keyboard lighting up as KeyGlow switches from Breathing to Heartbeat, Focus and Music](assets/demo.webp)](https://github.com/diogocsilva12/keyglow/blob/main/assets/demo.mp4)
+
+<p align="center"><sub>Click it to watch with sound. The keyboard is drawn, but its light follows the app's real brightness.</sub></p>
+
 <p align="center">
   <img src="assets/panel-light.png" width="320" alt="KeyGlow panel in light mode with the Breathing effect selected">
   <img src="assets/panel-dark.png" width="320" alt="KeyGlow panel in dark mode with the Music effect selected">
@@ -21,7 +25,7 @@ KeyGlow is a small macOS menu bar app that controls the light under your Mac's b
 | Blink | Switches on and off |
 | Key Pulse | Lights up on each key press, then fades to a dim glow |
 | Music | Moves with whatever your Mac is playing, in Spotify or any other app: hits flare, calm parts glow softly. It adapts to each song's style and volume |
-| Focus | A timer: fades slowly over a session of 5 to 90 minutes, then pulses for half a minute when time is up |
+| Focus | A timer: fades slowly over a session of 5 to 90 minutes, then pulses for half a minute when time is up. The panel counts down, and you can pause |
 
 **Intensity** sets the peak brightness and **Speed** sets the tempo. For Key Pulse, it sets how quickly each pulse fades. Music sets its own pace, and Focus has **Length** instead. Every effect stays below three flashes per second.
 
@@ -111,6 +115,10 @@ git push origin v1.0.1
 ```
 
 That tests and builds the app, then publishes it on the [Releases](https://github.com/diogocsilva12/keyglow/releases) page. The updater looks there for a file named `KeyGlow.dmg`.
+
+## Contributing
+
+Ideas and bug reports are welcome as [issues](https://github.com/diogocsilva12/keyglow/issues). To change the code, fork the repository, make a branch, and open a pull request. Nothing merges by itself: the tests must pass, and the owner reviews and approves every change.
 
 ## License
 

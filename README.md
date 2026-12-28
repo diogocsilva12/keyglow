@@ -21,10 +21,18 @@ KeyGlow is a small macOS menu bar app that controls the light under your Mac's b
 | Blink | Switches on and off |
 | Key Pulse | Lights up on each key press, then fades to a dim glow |
 | Music | Moves with whatever your Mac is playing, in Spotify or any other app: hits flare, calm parts glow softly. It adapts to each song's style and volume |
+| Focus | A timer: fades slowly over a session of 5 to 90 minutes, then pulses for half a minute when time is up |
 
-**Intensity** sets the peak brightness and **Speed** sets the tempo. For Key Pulse, it sets how quickly each pulse fades. Music sets its own pace. Every effect stays below three flashes per second.
+**Intensity** sets the peak brightness and **Speed** sets the tempo. For Key Pulse, it sets how quickly each pulse fades. Music sets its own pace, and Focus has **Length** instead. Every effect stays below three flashes per second.
 
-When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. KeyGlow goes online only when you click **Check for Updates**, to ask GitHub for the latest version. Key Pulse can tell that a key was pressed, but not which one.
+Rest the pointer on a control for two seconds to see what it does.
+
+To save battery, KeyGlow can do two things. Both are off until you turn them on:
+
+- **Off when not typing** turns the light off after 10 seconds to 30 minutes without typing on the built-in keyboard, whatever the effect. The next key press brings it back. Only the end of a Focus session still shows.
+- **Dim on low battery** uses a quarter of the light while the battery is at 20% or less and not charging.
+
+When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. KeyGlow goes online only to ask GitHub for the latest version, once a day and when you click **Check for Updates**. Key Pulse and **Off when not typing** can tell that a key was pressed, but not which one.
 
 Music is the only effect that needs a permission. The first time you choose it, macOS asks whether KeyGlow may record system audio. KeyGlow measures the sound as it plays and keeps none of it, and it does not use the microphone. It listens only while Music is selected and the display is awake. After an update, macOS may ask again.
 
@@ -54,7 +62,7 @@ open /Applications/KeyGlow.app
 
 ### Update
 
-From version 1.3.0 on, click **Check for Updates** at the bottom of the panel. If there is a newer version, **Update** downloads it from this page's releases, checks it against GitHub's checksum, replaces the app, and reopens it. It works on Macs with Apple silicon.
+KeyGlow looks for a newer version once a day and shows **Update** next to its menu bar icon when there is one. You can also click **Check for Updates** at the bottom of the panel. The blue **Update** button there downloads it from this page's releases, checks it against GitHub's checksum, replaces the app, and reopens it. It works on Macs with Apple silicon.
 
 ### Use
 
@@ -67,18 +75,19 @@ Tested on a MacBook Air (M1, 2020) with macOS 26. On that Mac:
 - **No color.** The light is a single white LED channel with no color setting.
 - **No per-key effects.** The whole keyboard is one light zone, so light cannot travel across the keys or spread out from a key you press. Key Pulse lights the whole keyboard instead.
 
-External keyboards are ignored, including for Key Pulse.
+External keyboards are ignored, including for Key Pulse and **Off when not typing**.
 
 ## How it works
 
 | File | Role |
 | --- | --- |
 | [`Effect.swift`](Sources/KeyGlowCore/Effect.swift) | Defines each effect as brightness over time |
-| [`LightingController.swift`](Sources/KeyGlowCore/LightingController.swift) | Runs the animation at 30 frames per second, and takes and returns control of the light |
+| [`LightingController.swift`](Sources/KeyGlowCore/LightingController.swift) | Runs the animation at 30 frames per second, dims or turns off the light to save battery, and takes and returns control of it |
 | [`Backlight.swift`](Sources/KeyGlowCore/Backlight.swift) | Talks to the keyboard through Apple's private `CoreBrightness` framework |
 | [`KeyPressDetector.swift`](Sources/KeyGlowCore/KeyPressDetector.swift) | Detects presses on the built-in keyboard from totals macOS already keeps, without receiving key events |
 | [`MusicListener.swift`](Sources/KeyGlowCore/MusicListener.swift) | Hears the Mac's audio output through a Core Audio tap |
 | [`MusicFollower.swift`](Sources/KeyGlowCore/MusicFollower.swift) | Turns that sound into brightness, judged next to what the song did recently |
+| [`Battery.swift`](Sources/KeyGlowCore/Battery.swift) | Tells when the battery is low |
 | [`Updater.swift`](Sources/KeyGlowCore/Updater.swift) | Finds, checks and installs a newer version from GitHub |
 | [`PanelView.swift`](Sources/KeyGlow/PanelView.swift) | The menu bar panel, which draws each effect's real curve |
 

@@ -45,7 +45,8 @@ import Testing
             #expect(brightest(found, after: time) > 0.85)
             #expect(found[Int(time * 100) - 2] < 0.45)
         }
-        #expect(found[480] < 0.2)
+        // More than a second after a hit, only the soft glow of the chord is left.
+        #expect(found[480] < 0.4)
     }
 
     @Test func strongerHitsAreBrighter() {
@@ -76,6 +77,25 @@ import Testing
             #expect(Double(later - earlier) / Double(framesPerSecond) > 0.3)
         }
         #expect(Double(flashes.count) / 11.5 < 3)
+    }
+
+    /// Soft notes after a loud part used to leave the light almost dark.
+    @Test func calmPartsKeepGlowingAndMoving() {
+        let loud = drums(stride(from: 0.25, to: 10, by: 0.5).map { ($0, 0.8) }, seconds: 10)
+        var calm = [Double](repeating: 0, count: Int(10 * sampleRate))
+        for index in calm.indices {
+            let time = Double(index) / sampleRate
+            let sinceNote = time.truncatingRemainder(dividingBy: 1.25)
+            calm[index] = 0.05 * sin(2 * .pi * 330 * time) * min(sinceNote / 0.01, 1) * exp(-sinceNote / 0.5)
+        }
+        let output = levels(for: loud + calm).map { pow($0, 2.2) }
+        let average = { (part: ArraySlice<Double>) in part.reduce(0, +) / Double(part.count) }
+
+        // One second in, once the last loud hit has faded.
+        let calmOutput = output[1100...]
+        #expect(average(calmOutput) > 0.12)
+        #expect(calmOutput.max()! - calmOutput.min()! > 0.1)
+        #expect(calmOutput.max()! < output[500..<1000].max()!)
     }
 
     @Test func dimsWhenTheMusicStops() {

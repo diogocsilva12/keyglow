@@ -20,7 +20,7 @@ KeyGlow is a small macOS menu bar app that controls the light under your Mac's b
 | Candle | Flickers softly and never visibly repeats |
 | Blink | Switches on and off |
 | Key Pulse | Lights up on each key press, then fades to a dim glow |
-| Music | Moves with whatever your Mac is playing, in Spotify or any other app: hits flare, quiet parts dim |
+| Music | Moves with whatever your Mac is playing, in Spotify or any other app: hits flare, calm parts glow softly |
 
 **Intensity** sets the peak brightness and **Speed** sets the tempo. For Key Pulse, it sets how quickly each pulse fades. Music sets its own pace. Every effect stays below three flashes per second.
 

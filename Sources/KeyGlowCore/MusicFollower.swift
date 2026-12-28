@@ -1,6 +1,9 @@
 import Foundation
 
-/// Turns music into brightness as it plays: hits flare, quiet parts dim, and loud parts glow.
+/// Sound is measured in hops of a hundredth of a second.
+private let hopsPerSecond = 100.0
+
+/// Turns music into brightness as it plays: hits flare, loud parts shine, and calm parts glow softly.
 struct MusicFollower {
     /// The light never goes fully dark, so the keys stay readable in the pauses.
     static let dimmest = 0.15
@@ -15,20 +18,22 @@ struct MusicFollower {
     /// The smallest change worth a flare. Without this, a faint sound just before a drum hit
     /// would use up the flare that the hit needs.
     private static let smallestFlare = 0.25
+    /// After this many seconds without a flare, a smaller change is worth one too. Soft notes need it.
+    private static let quietGap = 0.6
     /// How long a flare may keep climbing, in seconds.
     private static let attackTime = 0.06
 
-    private static let hopsPerSecond = 100.0
     /// Seconds to fade from full to dark, so that a hit glows instead of flickering.
     private static let fadeTime = 0.45
 
     private var bands: [Band]
     private let samplesPerHop: Int
     private var samplesInHop = 0
-    /// The recent extremes of the music. The light uses its full range between them, so a quiet
-    /// or heavily compressed song moves it as much as a loud, dynamic one.
-    private var high = 0.0
-    private var low = 0.0
+    /// Where the music is within the song so far, which adapts slowly, and within the last few seconds.
+    private var song = RecentRange(adaptation: (fall: 0.03, rise: 0.05))
+    private var moment = RecentRange(adaptation: (fall: 0.1, rise: 0.3))
+    /// The song's recent height, 0...1. It drops within a few seconds when the music turns calm.
+    private var busyness = 0.0
     private var secondsSinceFlare = Double.infinity
     /// The lowest level since the last flare.
     private var trough = dimmest
@@ -41,7 +46,7 @@ struct MusicFollower {
             Band(center: 1_200, weight: 0.2, sampleRate: sampleRate),
             Band(center: 5_000, weight: 0.15, sampleRate: sampleRate),
         ]
-        samplesPerHop = Int(sampleRate / Self.hopsPerSecond)
+        samplesPerHop = Int(sampleRate / hopsPerSecond)
     }
 
     /// Takes the next mono sample.
@@ -50,28 +55,36 @@ struct MusicFollower {
         samplesInHop += 1
         guard samplesInHop == samplesPerHop else { return }
         samplesInHop = 0
-        var loudness = 0.0
-        for index in bands.indices { loudness += bands[index].finishHop(sampleCount: samplesPerHop) }
-        move(towards: Self.dimmest + (1 - Self.dimmest) * stretched(loudness))
-    }
+        var overall = 0.0
+        var momentary = 0.0
+        var presence = 0.0
+        for index in bands.indices {
+            let band = bands[index].finishHop(sampleCount: samplesPerHop)
+            overall += band.overall
+            momentary += band.momentary
+            presence = max(presence, band.presence)
+        }
 
-    private mutating func stretched(_ loudness: Double) -> Double {
-        high = max(loudness, high - 0.03 / Self.hopsPerSecond)
-        low = min(loudness, low + 0.05 / Self.hopsPerSecond)
-        return min(max((loudness - low) / max(high - low, 0.3), 0), 1)
+        let height = song.position(of: overall)
+        busyness = max(height, busyness - 0.4 / hopsPerSecond)
+        // Next to a loud part, a calm one would be almost dark. So the calmer the song gets, the
+        // more the light glows and follows the soft notes on their own scale.
+        let calmGlow = presence * (1 - busyness * busyness) * (0.3 + 0.4 * moment.position(of: momentary))
+        move(towards: Self.dimmest + (1 - Self.dimmest) * max(height, calmGlow))
     }
 
     private mutating func move(towards target: Double) {
-        secondsSinceFlare += 1 / Self.hopsPerSecond
+        secondsSinceFlare += 1 / hopsPerSecond
         guard target > level else {
-            level = max(target, level - 1 / (Self.fadeTime * Self.hopsPerSecond))
+            level = max(target, level - 1 / (Self.fadeTime * hopsPerSecond))
             trough = min(trough, level)
             return
         }
         let troughOutput = pow(trough, perceptualGamma)
         let change = pow(target, perceptualGamma) - troughOutput
         let isClimbing = secondsSinceFlare < Self.attackTime
-        let canFlare = secondsSinceFlare >= Self.shortestGapBetweenFlares && change >= Self.smallestFlare
+        let isWorthIt = change >= Self.smallestFlare || secondsSinceFlare >= Self.quietGap
+        let canFlare = secondsSinceFlare >= Self.shortestGapBetweenFlares && isWorthIt
         if change <= Self.smallChange {
             level = target
         } else if isClimbing || canFlare {
@@ -84,7 +97,24 @@ struct MusicFollower {
     }
 }
 
-/// Measures one frequency band's loudness compared with its own recent peak.
+/// Places a value between the recent extremes. The light can then use its full range, so a quiet
+/// or heavily compressed song moves it as much as a loud, dynamic one.
+private struct RecentRange {
+    /// How far each extreme moves back per second.
+    let adaptation: (fall: Double, rise: Double)
+    private var high = 0.0
+    private var low = 0.0
+
+    init(adaptation: (fall: Double, rise: Double)) { self.adaptation = adaptation }
+
+    mutating func position(of value: Double) -> Double {
+        high = max(value, high - adaptation.fall / hopsPerSecond)
+        low = min(value, low + adaptation.rise / hopsPerSecond)
+        return min(max((value - low) / max(high - low, 0.3), 0), 1)
+    }
+}
+
+/// Measures one frequency band's loudness compared with its own recent peaks.
 private struct Band {
     /// How far below its peak a band counts as silent, as a natural log of energy. About 20 dB.
     private static let range = 4.6
@@ -96,7 +126,9 @@ private struct Band {
 
     private var energy = 0.0
     private var smoothed = 0.0
+    /// The loudest in a long while, and in the last few seconds.
     private var peak = Self.quietest
+    private var recentPeak = Self.quietest
 
     init(center: Double, weight: Double, sampleRate: Double) {
         self.weight = weight
@@ -113,14 +145,20 @@ private struct Band {
         energy += y * y
     }
 
-    /// Returns the band's weighted loudness, from zero when silent to `weight` at its recent peak.
-    mutating func finishHop(sampleCount: Int) -> Double {
+    /// Returns the band's loudness next to its long-term and recent peaks, both from zero to
+    /// `weight`, and whether there is sound at all, from zero to one.
+    mutating func finishHop(sampleCount: Int) -> (overall: Double, momentary: Double, presence: Double) {
         smoothed += 0.5 * (energy / Double(sampleCount) - smoothed)
         energy = 0
         let loudness = log(smoothed + 1e-12)
-        // The peak adapts slowly, so a quiet verse stays dimmer than the chorus before it.
-        peak = max(loudness, peak - 0.1 / 100, Self.quietest)
-        return weight * max(0, 1 - (peak - loudness) / Self.range)
+        // The long-term peak adapts slowly, so a quiet verse stays dimmer than the chorus before it.
+        peak = max(loudness, peak - 0.1 / hopsPerSecond, Self.quietest)
+        recentPeak = max(loudness, recentPeak - 1.5 / hopsPerSecond, Self.quietest)
+        return (
+            overall: weight * max(0, 1 - (peak - loudness) / Self.range),
+            momentary: weight * max(0, 1 - (recentPeak - loudness) / Self.range),
+            presence: min(max(1 - (Self.quietest - loudness) / Self.range, 0), 1)
+        )
     }
 
     /// The lowest peak, around -55 dB, so that background hiss does not count as music.

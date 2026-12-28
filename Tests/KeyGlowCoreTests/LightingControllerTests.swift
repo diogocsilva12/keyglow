@@ -346,18 +346,18 @@ private final class FakeBattery: Battery {
         controller.focusMinutes = 5
         controller.speed = 2
         #expect(light.brightness == 1)
-        #expect(controller.focusMinutesLeft == 5)
+        #expect(controller.focusSecondsLeft == 300)
 
         light.writes = []
         run(controller, seconds: 299)
         #expect(light.writes == light.writes.sorted(by: >))
         #expect(light.brightness < 0.1)
-        #expect(controller.focusMinutesLeft == 1)
+        #expect((1...2).contains(controller.focusSecondsLeft))
 
         light.writes = []
         run(controller, seconds: 30)
         #expect(light.writes.max()! > 0.95)
-        #expect(controller.focusMinutesLeft == 0)
+        #expect(controller.focusSecondsLeft == 0)
 
         run(controller, seconds: 5)
         light.writes = []
@@ -366,7 +366,7 @@ private final class FakeBattery: Battery {
 
         controller.restart()
         #expect(light.brightness == 1)
-        #expect(controller.focusMinutesLeft == 5)
+        #expect(controller.focusSecondsLeft == 300)
         controller.shutDown()
     }
 
@@ -396,6 +396,33 @@ private final class FakeBattery: Battery {
         // A fifth of a second into a fade that takes five minutes.
         #expect(light.brightness < pow(1 - 0.7 * 0.19 / 300, 2.2))
         #expect(light.brightness > 0.99)
+        controller.shutDown()
+    }
+
+    @Test func pausingHoldsTheFocusSession() {
+        let controller = makeController(.focus)
+        controller.focusMinutes = 5
+        run(controller, seconds: 100)
+        let secondsLeft = controller.focusSecondsLeft
+        let brightness = light.brightness
+
+        controller.isFocusPaused = true
+        run(controller, seconds: 1_000)
+        controller.setAsleep(true)
+        Thread.sleep(forTimeInterval: 0.05)
+        controller.setAsleep(false)
+        #expect(controller.focusSecondsLeft == secondsLeft)
+        #expect(light.brightness == brightness)
+
+        controller.isFocusPaused = false
+        run(controller, seconds: 50)
+        #expect(abs(controller.focusSecondsLeft - (secondsLeft - 50)) <= 1)
+        #expect(light.brightness < brightness)
+
+        controller.isFocusPaused = true
+        controller.restart()
+        #expect(!controller.isFocusPaused)
+        #expect(controller.focusSecondsLeft == 300)
         controller.shutDown()
     }
 

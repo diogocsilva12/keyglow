@@ -181,16 +181,28 @@ private struct EffectCurve: Shape {
 private struct FocusSession: View {
     let controller: LightingController
 
+    private var isOver: Bool { controller.focusSecondsLeft == 0 }
+
     var body: some View {
         HStack {
-            Text(controller.focusMinutesLeft > 0 ? "\(controller.focusMinutesLeft) min left" : "Time's up")
-                .font(.callout.weight(.medium))
+            Text(isOver ? "Time's up" : countdown)
+                .font(.title3.weight(.medium))
                 .monospacedDigit()
+                .foregroundStyle(controller.isFocusPaused ? .secondary : .primary)
             Spacer()
+            if !isOver {
+                Button(controller.isFocusPaused ? "Continue" : "Pause") { controller.isFocusPaused.toggle() }
+                    .hoverHint(controller.isFocusPaused
+                        ? "Goes on from where you stopped." : "Stops the clock and holds the light where it is.")
+            }
             Button("Start Again") { controller.restart() }
-                .controlSize(.small)
                 .hoverHint("Starts a new session of the full length.")
         }
+        .controlSize(.small)
+    }
+
+    private var countdown: String {
+        Duration.seconds(controller.focusSecondsLeft).formatted(.time(pattern: .minuteSecond))
     }
 }
 

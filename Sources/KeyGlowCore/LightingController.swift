@@ -53,8 +53,13 @@ public final class LightingController {
         }
     }
 
-    /// Whole minutes until the focus session is over, rounded up.
-    public private(set) var focusMinutesLeft = 0
+    /// Whole seconds until the focus session is over, rounded up.
+    public private(set) var focusSecondsLeft = 0
+
+    /// Stops the focus session's clock, and holds the light where it is.
+    public var isFocusPaused = false {
+        didSet { wake() }
+    }
 
     /// Seconds without typing until the light turns off, or nil to leave it on.
     public var idleLimit: Double? {
@@ -157,8 +162,8 @@ public final class LightingController {
     public func restart() {
         time = 0
         lastTick = Self.now
-        updateFocusMinutesLeft()
-        wake()
+        updateFocusSecondsLeft()
+        isFocusPaused = false
     }
 
     /// Picks up a brightness change made elsewhere, such as in Control Center.
@@ -180,10 +185,12 @@ public final class LightingController {
         let wasKeyPressed = (effect.isTriggeredByKeys || idleLimit != nil) && keyPresses.wasKeyPressed()
         if effect.isTriggeredByKeys, wasKeyPressed {
             time = 0
-        } else {
-            time += effect.isTimer ? seconds : seconds * speed
+        } else if !effect.isTimer {
+            time += seconds * speed
+        } else if !isFocusPaused {
+            time += seconds
         }
-        updateFocusMinutesLeft()
+        updateFocusSecondsLeft()
         if isListening, !hasHeardMusic, music.hasHeardSound { hasHeardMusic = true }
 
         let wasIdle = isIdle
@@ -219,9 +226,9 @@ public final class LightingController {
         refresh()
     }
 
-    private func updateFocusMinutesLeft() {
-        let minutes = max(0, Int((focusMinutes - time / 60).rounded(.up)))
-        if effect.isTimer, minutes != focusMinutesLeft { focusMinutesLeft = minutes }
+    private func updateFocusSecondsLeft() {
+        let seconds = max(0, Int((focusMinutes * 60 - time).rounded(.up)))
+        if effect.isTimer, seconds != focusSecondsLeft { focusSecondsLeft = seconds }
     }
 
     private func takeControl() {
@@ -289,7 +296,7 @@ public final class LightingController {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: .userInitiatedAllowingIdleSystemSleep, reason: "Animating the keyboard light")
             // A focus session goes on while the display sleeps. Other effects just pause.
-            if effect.isTimer { time += Self.now - lastTick }
+            if effect.isTimer, !isFocusPaused { time += Self.now - lastTick }
             lastTick = Self.now
         }
         timer?.invalidate()

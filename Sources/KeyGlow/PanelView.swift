@@ -13,9 +13,14 @@ struct PanelView: View {
             VStack(spacing: 16) {
                 VStack(spacing: 8) {
                     LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(Effect.allCases.filter { !$0.isTriggeredByKeys }, content: tile)
+                        ForEach(Effect.allCases.filter { !$0.reactsToOutside }, content: tile)
                     }
-                    ForEach(Effect.allCases.filter(\.isTriggeredByKeys), content: tile)
+                    HStack(spacing: 8) {
+                        ForEach(Effect.allCases.filter(\.reactsToOutside), content: tile)
+                    }
+                }
+                if controller.isOn, controller.effect.followsMusic, !controller.hasHeardMusic {
+                    NoMusicHint()
                 }
                 sliders
             }
@@ -30,7 +35,10 @@ struct PanelView: View {
         }
         .padding(16)
         .frame(width: 300)
-        .onAppear { controller.syncIntensityFromSystem() }
+        .onAppear {
+            controller.syncIntensityFromSystem()
+            controller.retryListening()
+        }
     }
 
     private var header: some View {
@@ -68,8 +76,8 @@ struct PanelView: View {
                     .labelsHidden()
                 value(controller.speed.formatted(.number.precision(.fractionLength(1))) + "×")
             }
-            .disabled(!controller.effect.isAnimated)
-            .opacity(controller.effect.isAnimated ? 1 : 0.4)
+            .disabled(!controller.effect.hasSpeed)
+            .opacity(controller.effect.hasSpeed ? 1 : 0.4)
         }
     }
 
@@ -79,6 +87,11 @@ struct PanelView: View {
             .foregroundStyle(.secondary)
             .frame(width: 40, alignment: .trailing)
     }
+}
+
+private extension Effect {
+    var reactsToOutside: Bool { isTriggeredByKeys || followsMusic }
+    var hasSpeed: Bool { isAnimated && !followsMusic }
 }
 
 private struct EffectTile: View {
@@ -132,6 +145,25 @@ private struct EffectCurve: Shape {
         guard effect.isTriggeredByKeys else { return effect.level(at: time) }
         let lastPress = Self.samplePresses.last { $0 <= time } ?? -.infinity
         return effect.level(at: time - lastPress)
+    }
+}
+
+/// Shown until the first sound arrives. macOS does not tell the app whether it was refused.
+private struct NoMusicHint: View {
+    private static let settings = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("No music heard yet").font(.callout.weight(.medium))
+            Text("Play something in any app. If the light still doesn't react, allow KeyGlow under System Audio Recording.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Privacy Settings") { NSWorkspace.shared.open(Self.settings) }
+                .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

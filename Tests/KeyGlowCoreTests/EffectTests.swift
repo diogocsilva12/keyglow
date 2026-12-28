@@ -12,8 +12,8 @@ import Testing
         }
     }
 
-    /// A visible jump between frames would look like a glitch. Blink is meant to jump.
-    @Test(arguments: Effect.allCases.filter { $0 != .blink })
+    /// A visible jump between frames would look like a glitch. Blink and drum hits are meant to jump.
+    @Test(arguments: Effect.allCases.filter { $0 != .blink && $0 != .music })
     func changesSmoothly(effect: Effect) {
         for step in 0..<3_000 {
             let time = Double(step) * frame
@@ -27,7 +27,7 @@ import Testing
         #expect(levels.max()! - levels.min()! > 0.3)
     }
 
-    @Test(arguments: Effect.allCases.filter { !$0.isTriggeredByKeys })
+    @Test(arguments: Effect.allCases.filter { !$0.isTriggeredByKeys && !$0.followsMusic })
     @MainActor func staysBelowThreeFlashesPerSecondAtTopSpeed(effect: Effect) {
         let seconds = 60.0
         let speed = LightingController.speedRange.upperBound

@@ -26,11 +26,23 @@ private final class FakeKeys: KeyPressDetector {
     }
 }
 
+@MainActor
+private final class FakeMusic: MusicListener {
+    var isListening = false
+    var starts = 0
+    var level = 0.0
+    var hasHeardSound = false
+
+    func start() { isListening = true; starts += 1 }
+    func stop() { isListening = false }
+}
+
 /// Serialized because the tests share one defaults suite.
 @MainActor
 @Suite(.serialized) struct LightingControllerTests {
     private let light = FakeBacklight()
     private let keys = FakeKeys()
+    private let music = FakeMusic()
     private let defaults: UserDefaults
 
     init() {
@@ -42,7 +54,7 @@ private final class FakeKeys: KeyPressDetector {
     private func makeController(_ effect: Effect, intensity: Double = 1) -> LightingController {
         defaults.set(effect.rawValue, forKey: "effect")
         defaults.set(intensity, forKey: "intensity")
-        return LightingController(backlight: light, keyPresses: keys, defaults: defaults)
+        return LightingController(backlight: light, keyPresses: keys, music: music, defaults: defaults)
     }
 
     @Test func takesOverAndHandsBack() {
@@ -66,7 +78,7 @@ private final class FakeKeys: KeyPressDetector {
         let crashed = makeController(.steady, intensity: 0.9)
         #expect(light.brightness == 0.9)
 
-        let relaunched = LightingController(backlight: light, keyPresses: keys, defaults: defaults)
+        let relaunched = LightingController(backlight: light, keyPresses: keys, music: music, defaults: defaults)
         relaunched.shutDown()
         #expect(light.brightness == 0.2)
         #expect(light.isAutoBrightnessEnabled)
@@ -76,7 +88,7 @@ private final class FakeKeys: KeyPressDetector {
     @Test func staysOffWhenRelaunchedOff() {
         makeController(.breathing).isOn = false
         light.writes = []
-        let relaunched = LightingController(backlight: light, keyPresses: keys, defaults: defaults)
+        let relaunched = LightingController(backlight: light, keyPresses: keys, music: music, defaults: defaults)
         #expect(!relaunched.isOn)
         #expect(light.writes.isEmpty)
     }
@@ -155,6 +167,59 @@ private final class FakeKeys: KeyPressDetector {
         keys.isPressed = true
         controller.advance(by: 0)
         #expect(light.brightness == before)
+        controller.shutDown()
+    }
+
+    @Test func musicSetsTheBrightness() {
+        let controller = makeController(.music, intensity: 0.5)
+        var seen: [Double] = []
+        for level in [0, 0.4, 0.8, 1] {
+            music.level = level
+            controller.advance(by: 1.0 / 30)
+            seen.append(light.brightness)
+        }
+        #expect(seen == seen.sorted())
+        #expect(seen.first == 0)
+        #expect(seen.last == 0.5)
+        controller.shutDown()
+    }
+
+    /// Listening keeps the Mac awake, so it must never outlast its use.
+    @Test func listensOnlyWhileTheMusicEffectIsShowing() {
+        let controller = makeController(.breathing)
+        #expect(!music.isListening)
+        controller.effect = .music
+        #expect(music.isListening)
+
+        controller.setAsleep(true)
+        #expect(!music.isListening)
+        controller.setAsleep(false)
+        #expect(music.isListening)
+
+        controller.isOn = false
+        #expect(!music.isListening)
+        controller.isOn = true
+        #expect(music.isListening)
+
+        controller.shutDown()
+        #expect(!music.isListening)
+    }
+
+    @Test func retriesListeningOnlyUntilMusicIsHeard() {
+        let controller = makeController(.music)
+        controller.retryListening()
+        #expect(music.starts == 2)
+        #expect(!controller.hasHeardMusic)
+
+        music.hasHeardSound = true
+        controller.advance(by: 1.0 / 30)
+        #expect(controller.hasHeardMusic)
+        controller.retryListening()
+        #expect(music.starts == 2)
+
+        controller.effect = .breathing
+        controller.retryListening()
+        #expect(!music.isListening)
         controller.shutDown()
     }
 }

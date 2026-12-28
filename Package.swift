@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "KeyGlow",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("14.2")],
     targets: [
         .target(name: "KeyGlowCore"),
         .executableTarget(name: "KeyGlow", dependencies: ["KeyGlowCore"]),

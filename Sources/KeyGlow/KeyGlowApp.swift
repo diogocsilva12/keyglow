@@ -21,7 +21,7 @@ struct KeyGlowApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = SystemBacklight().map {
-        LightingController(backlight: $0, keyPresses: BuiltInKeyPressDetector())
+        LightingController(backlight: $0, keyPresses: BuiltInKeyPressDetector(), music: SystemMusicListener())
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

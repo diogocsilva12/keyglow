@@ -7,11 +7,14 @@ import Foundation
 public enum Effect: String, CaseIterable, Identifiable, Sendable {
     case steady, breathing, wave, heartbeat, candle, blink
     case keyPulse = "key pulse"
+    case music
 
     public var id: Self { self }
     public var isAnimated: Bool { self != .steady }
     /// Restarts from time zero on every key press, instead of repeating by itself.
     public var isTriggeredByKeys: Bool { self == .keyPulse }
+    /// Takes its brightness from what the Mac is playing, instead of from a fixed curve.
+    public var followsMusic: Bool { self == .music }
 
     /// Seconds in one cycle at normal speed. For non-repeating effects, a representative span.
     public var cycle: Double {
@@ -23,6 +26,7 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
         case .candle: 6
         case .blink: 1
         case .keyPulse: 1.2
+        case .music: 2.4
         }
     }
 
@@ -52,6 +56,13 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
             // Full brightness on the press, then a fade to a dim glow. The fade is slow enough
             // that fast typing keeps the light up instead of making it flash.
             return 0.2 + 0.8 * (1 - smoothstep(min(time / cycle, 1)))
+        case .music:
+            // Only a sample, for drawing the effect. The real brightness comes from `MusicFollower`.
+            let hits: [(at: Double, height: Double)] = [(0, 1), (0.6, 0.6), (1.2, 0.9), (1.55, 0.5), (1.9, 0.7)]
+            return hits.reduce(0.1) { level, hit in
+                let age = phase * cycle - hit.at
+                return age < 0 ? level : max(level, hit.height - age / 0.6)
+            }
         }
     }
 }

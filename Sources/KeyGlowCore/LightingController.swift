@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 
+/// Converts perceived brightness to light output.
+let perceptualGamma = 2.2
+
 /// Owns the keyboard light while switched on, and hands it back to macOS when switched off.
 @MainActor
 @Observable
@@ -38,6 +41,10 @@ public final class LightingController {
         didSet { defaults.set(speed, forKey: Key.speed) }
     }
 
+    /// False while the music effect has nothing to follow: either nothing is playing, or macOS
+    /// has not allowed KeyGlow to hear it. The two look the same from here.
+    public private(set) var hasHeardMusic = false
+
     private enum Key {
         static let isOn = "isOn"
         static let effect = "effect"
@@ -51,16 +58,20 @@ public final class LightingController {
 
     @ObservationIgnored private let backlight: any Backlight
     @ObservationIgnored private let keyPresses: any KeyPressDetector
+    @ObservationIgnored private let music: any MusicListener
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var time = 0.0
     @ObservationIgnored private var isAsleep = false
+    @ObservationIgnored private var isListening = false
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastFrame = 0.0
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
 
-    public init(backlight: any Backlight, keyPresses: any KeyPressDetector, defaults: UserDefaults = .standard) {
+    public init(backlight: any Backlight, keyPresses: any KeyPressDetector, music: any MusicListener,
+                defaults: UserDefaults = .standard) {
         self.backlight = backlight
         self.keyPresses = keyPresses
+        self.music = music
         self.defaults = defaults
         isOn = defaults.object(forKey: Key.isOn) == nil || defaults.bool(forKey: Key.isOn)
         effect = defaults.string(forKey: Key.effect).flatMap(Effect.init) ?? .breathing
@@ -93,6 +104,14 @@ public final class LightingController {
         intensity = min(max(backlight.brightness, 0), 1)
     }
 
+    /// Listens afresh if no music has been heard yet. Permission granted in System Settings
+    /// may not reach a session that is already running.
+    public func retryListening() {
+        guard isListening, !hasHeardMusic else { return }
+        music.stop()
+        music.start()
+    }
+
     /// Moves the current effect forward and writes the resulting brightness.
     func advance(by seconds: Double) {
         if effect.isTriggeredByKeys, keyPresses.wasKeyPressed() {
@@ -100,6 +119,7 @@ public final class LightingController {
         } else {
             time += seconds * speed
         }
+        if isListening, !hasHeardMusic, music.hasHeardSound { hasHeardMusic = true }
         writeFrame()
     }
 
@@ -115,6 +135,7 @@ public final class LightingController {
     }
 
     private func releaseControl() {
+        setListening(false)
         stopAnimating()
         backlight.setBrightness(defaults.double(forKey: Key.savedBrightness), persist: true)
         backlight.setAutoBrightness(defaults.bool(forKey: Key.savedAutoBrightness))
@@ -122,7 +143,16 @@ public final class LightingController {
         defaults.removeObject(forKey: Key.savedAutoBrightness)
     }
 
+    /// Core Audio keeps the Mac awake while listening, so this stops whenever the light is not needed.
+    private func setListening(_ shouldListen: Bool) {
+        guard shouldListen != isListening else { return }
+        isListening = shouldListen
+        hasHeardMusic = false
+        shouldListen ? music.start() : music.stop()
+    }
+
     private func refresh() {
+        setListening(isOn && !isAsleep && effect.followsMusic)
         guard isOn, !isAsleep else { return stopAnimating() }
         writeFrame()
         effect.isAnimated ? startAnimating() : stopAnimating()
@@ -131,7 +161,8 @@ public final class LightingController {
     private func writeFrame() {
         // The hardware scale is linear in light output, but eyes are not. Squaring (roughly)
         // the curve makes fades look even. Intensity stays linear to match the macOS slider.
-        backlight.setBrightness(intensity * pow(effect.level(at: time), 2.2), persist: false)
+        let level = effect.followsMusic ? music.level : effect.level(at: time)
+        backlight.setBrightness(intensity * pow(level, perceptualGamma), persist: false)
     }
 
     private func startAnimating() {

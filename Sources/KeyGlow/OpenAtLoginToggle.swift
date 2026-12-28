@@ -11,6 +11,7 @@ struct OpenAtLoginToggle: View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Open at login", isOn: Binding(get: { status == .enabled }, set: { setEnabled($0) }))
                 .toggleStyle(.checkbox)
+                .hoverHint("Starts KeyGlow by itself when you log in to your Mac.")
             if didFail {
                 Text("macOS refused the change.")
                     .font(.caption)

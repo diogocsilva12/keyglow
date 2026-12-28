@@ -37,12 +37,19 @@ private final class FakeMusic: MusicListener {
     func stop() { isListening = false }
 }
 
+@MainActor
+private final class FakeBattery: Battery {
+    var isLow = false { didSet { onChange?() } }
+    var onChange: (() -> Void)?
+}
+
 /// Serialized because the tests share one defaults suite.
 @MainActor
 @Suite(.serialized) struct LightingControllerTests {
     private let light = FakeBacklight()
     private let keys = FakeKeys()
     private let music = FakeMusic()
+    private let battery = FakeBattery()
     private let defaults: UserDefaults
 
     init() {
@@ -54,7 +61,8 @@ private final class FakeMusic: MusicListener {
     private func makeController(_ effect: Effect, intensity: Double = 1) -> LightingController {
         defaults.set(effect.rawValue, forKey: "effect")
         defaults.set(intensity, forKey: "intensity")
-        return LightingController(backlight: light, keyPresses: keys, music: music, defaults: defaults)
+        return LightingController(backlight: light, keyPresses: keys, music: music,
+                           battery: battery, defaults: defaults)
     }
 
     @Test func takesOverAndHandsBack() {
@@ -78,7 +86,8 @@ private final class FakeMusic: MusicListener {
         let crashed = makeController(.steady, intensity: 0.9)
         #expect(light.brightness == 0.9)
 
-        let relaunched = LightingController(backlight: light, keyPresses: keys, music: music, defaults: defaults)
+        let relaunched = LightingController(backlight: light, keyPresses: keys, music: music,
+                           battery: battery, defaults: defaults)
         relaunched.shutDown()
         #expect(light.brightness == 0.2)
         #expect(light.isAutoBrightnessEnabled)
@@ -88,7 +97,8 @@ private final class FakeMusic: MusicListener {
     @Test func staysOffWhenRelaunchedOff() {
         makeController(.breathing).isOn = false
         light.writes = []
-        let relaunched = LightingController(backlight: light, keyPresses: keys, music: music, defaults: defaults)
+        let relaunched = LightingController(backlight: light, keyPresses: keys, music: music,
+                           battery: battery, defaults: defaults)
         #expect(!relaunched.isOn)
         #expect(light.writes.isEmpty)
     }
@@ -221,5 +231,190 @@ private final class FakeMusic: MusicListener {
         controller.retryListening()
         #expect(!music.isListening)
         controller.shutDown()
+    }
+
+    private func run(_ controller: LightingController, seconds: Double) {
+        for _ in 0..<Int((seconds * 30).rounded()) { controller.advance(by: 1.0 / 30) }
+    }
+
+    @Test(arguments: [Effect.steady, .candle, .keyPulse, .music])
+    func turnsOffWithoutTypingUntilTheNextKeyPress(effect: Effect) {
+        music.level = 0.8
+        let controller = makeController(effect)
+        controller.idleLimit = 60
+        run(controller, seconds: 59)
+        #expect(light.brightness > 0)
+        run(controller, seconds: 4)
+        #expect(light.brightness == 0)
+        run(controller, seconds: 600)
+        #expect(light.brightness == 0)
+
+        keys.isPressed = true
+        run(controller, seconds: 0.5)
+        #expect(light.brightness > 0.02)
+        controller.shutDown()
+    }
+
+    @Test func typingKeepsTheLightOn() {
+        let controller = makeController(.steady)
+        controller.idleLimit = 10
+        for _ in 0..<10 {
+            run(controller, seconds: 8)
+            keys.isPressed = true
+        }
+        #expect(light.brightness == 1)
+        controller.shutDown()
+    }
+
+    @Test func staysOnWithoutAnIdleLimit() {
+        let controller = makeController(.steady)
+        run(controller, seconds: 3_600)
+        #expect(light.brightness == 1)
+        #expect(!light.isIdleDimmingSuspended)
+        controller.shutDown()
+    }
+
+    /// Changing a setting with the trackpad has to show, even though nobody is typing.
+    @Test func changingASettingTurnsTheLightBackOn() {
+        let controller = makeController(.steady)
+        controller.idleLimit = 10
+        run(controller, seconds: 20)
+        #expect(light.brightness == 0)
+        controller.intensity = 0.5
+        run(controller, seconds: 1)
+        #expect(light.brightness == 0.5)
+
+        run(controller, seconds: 20)
+        #expect(light.brightness == 0)
+        controller.idleLimit = nil
+        run(controller, seconds: 60)
+        #expect(light.brightness == 0.5)
+        controller.shutDown()
+    }
+
+    /// Core Audio keeps the Mac awake while listening, so a dark keyboard must not listen.
+    @Test func stopsListeningWhileTheLightIsOff() {
+        let controller = makeController(.music)
+        controller.idleLimit = 10
+        run(controller, seconds: 5)
+        #expect(music.isListening)
+        run(controller, seconds: 10)
+        #expect(!music.isListening)
+        keys.isPressed = true
+        run(controller, seconds: 0.1)
+        #expect(music.isListening)
+        controller.shutDown()
+    }
+
+    @Test func brightnessKeysKeepWorkingWithAnIdleLimit() {
+        let controller = makeController(.steady, intensity: 0.5)
+        controller.idleLimit = 10
+        run(controller, seconds: 1)
+        light.brightness = 0.8
+        run(controller, seconds: 5)
+        #expect(light.brightness == 0.8)
+
+        run(controller, seconds: 10)
+        #expect(light.brightness == 0)
+        // Opening the panel now must not take the dark keyboard for a chosen brightness.
+        controller.panelDidOpen()
+        run(controller, seconds: 1)
+        #expect(light.brightness == 0.8)
+        controller.shutDown()
+    }
+
+    @Test func dimsOnALowBatteryOnlyIfAsked() {
+        let controller = makeController(.steady)
+        battery.isLow = true
+        run(controller, seconds: 3)
+        #expect(light.brightness == 1)
+
+        controller.dimsOnLowBattery = true
+        run(controller, seconds: 3)
+        #expect(light.brightness == 0.25)
+        controller.panelDidOpen()
+        #expect(controller.intensity == 1)
+
+        battery.isLow = false
+        run(controller, seconds: 3)
+        #expect(light.brightness == 1)
+        controller.shutDown()
+    }
+
+    @Test func focusFadesThenPulsesThenRests() {
+        let controller = makeController(.focus)
+        controller.focusMinutes = 5
+        controller.speed = 2
+        #expect(light.brightness == 1)
+        #expect(controller.focusMinutesLeft == 5)
+
+        light.writes = []
+        run(controller, seconds: 299)
+        #expect(light.writes == light.writes.sorted(by: >))
+        #expect(light.brightness < 0.1)
+        #expect(controller.focusMinutesLeft == 1)
+
+        light.writes = []
+        run(controller, seconds: 30)
+        #expect(light.writes.max()! > 0.95)
+        #expect(controller.focusMinutesLeft == 0)
+
+        run(controller, seconds: 5)
+        light.writes = []
+        run(controller, seconds: 60)
+        #expect(Set(light.writes).count == 1)
+
+        controller.restart()
+        #expect(light.brightness == 1)
+        #expect(controller.focusMinutesLeft == 5)
+        controller.shutDown()
+    }
+
+    @Test func theEndOfAFocusSessionShowsWithoutTypingOnALowBattery() {
+        let controller = makeController(.focus)
+        controller.focusMinutes = 5
+        controller.idleLimit = 10
+        controller.dimsOnLowBattery = true
+        battery.isLow = true
+        run(controller, seconds: 298)
+        #expect(light.brightness == 0)
+
+        light.writes = []
+        run(controller, seconds: 20)
+        #expect(light.writes.max()! > 0.95)
+        run(controller, seconds: 20)
+        #expect(light.brightness == 0)
+        controller.shutDown()
+    }
+
+    @Test func focusGoesOnWhileTheDisplaySleeps() {
+        let controller = makeController(.focus)
+        controller.focusMinutes = 5
+        controller.setAsleep(true)
+        Thread.sleep(forTimeInterval: 0.2)
+        controller.setAsleep(false)
+        // A fifth of a second into a fade that takes five minutes.
+        #expect(light.brightness < pow(1 - 0.7 * 0.19 / 300, 2.2))
+        #expect(light.brightness > 0.99)
+        controller.shutDown()
+    }
+
+    @Test func remembersTheNewSettings() {
+        let controller = makeController(.steady)
+        #expect(controller.idleLimit == nil)
+        #expect(!controller.dimsOnLowBattery)
+        #expect(controller.focusMinutes == 25)
+        controller.idleLimit = 300
+        controller.dimsOnLowBattery = true
+        controller.focusMinutes = 45
+        controller.shutDown()
+
+        let relaunched = makeController(.steady)
+        #expect(relaunched.idleLimit == 300)
+        #expect(relaunched.dimsOnLowBattery)
+        #expect(relaunched.focusMinutes == 45)
+        relaunched.idleLimit = nil
+        relaunched.shutDown()
+        #expect(makeController(.steady).idleLimit == nil)
     }
 }

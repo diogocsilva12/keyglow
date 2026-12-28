@@ -31,13 +31,16 @@ struct UpdateRow: View {
         case .idle, .checking, .checkFailed, .upToDate:
             Button("Check for Updates") { Task { await updater.check() } }
                 .disabled(updater.status == .checking)
+                .hoverHint("Asks GitHub whether there is a newer version of KeyGlow.")
         case .available(let release):
             Button("Update to \(release.version)") { install(release) }
                 .buttonStyle(.borderedProminent)
+                .hoverHint("Downloads the new version, then closes KeyGlow and opens it again.")
         case .installing:
             ProgressView()
         case .installFailed:
             Button("Open Download Page") { NSWorkspace.shared.open(Release.page) }
+                .hoverHint("Opens the latest version on GitHub, to install it by hand.")
         }
     }
 

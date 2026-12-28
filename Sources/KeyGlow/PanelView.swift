@@ -12,35 +12,34 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 16) {
             header
             VStack(spacing: 16) {
-                VStack(spacing: 8) {
-                    LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(Effect.allCases.filter { !$0.reactsToOutside }, content: tile)
-                    }
-                    HStack(spacing: 8) {
-                        ForEach(Effect.allCases.filter(\.reactsToOutside), content: tile)
-                    }
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(Effect.allCases, content: tile)
                 }
                 if controller.isOn, controller.effect.followsMusic, !controller.hasHeardMusic {
                     NoMusicHint()
+                }
+                if controller.effect.isTimer {
+                    FocusSession(controller: controller)
                 }
                 sliders
             }
             .disabled(!controller.isOn)
             .opacity(controller.isOn ? 1 : 0.4)
             Divider()
-            HStack(alignment: .firstTextBaseline) {
-                OpenAtLoginToggle()
-                Spacer()
-                QuitButton()
+            VStack(alignment: .leading, spacing: 10) {
+                PowerSettings(controller: controller)
+                HStack(alignment: .firstTextBaseline) {
+                    OpenAtLoginToggle()
+                    Spacer()
+                    QuitButton()
+                }
+                UpdateRow(updater: updater)
             }
-            UpdateRow(updater: updater)
         }
         .padding(16)
         .frame(width: 300)
-        .onAppear {
-            controller.syncIntensityFromSystem()
-            controller.retryListening()
-        }
+        .showsHoverHints()
+        .onAppear { controller.panelDidOpen() }
     }
 
     private var header: some View {
@@ -55,6 +54,7 @@ struct PanelView: View {
             Toggle("Control the keyboard light", isOn: $controller.isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()
+                .hoverHint("Turn this off to give the keyboard light back to macOS.")
         }
     }
 
@@ -62,6 +62,7 @@ struct PanelView: View {
         EffectTile(effect: effect, isSelected: controller.effect == effect) {
             controller.effect = effect
         }
+        .hoverHint(effect.explanation)
     }
 
     private var sliders: some View {
@@ -72,28 +73,55 @@ struct PanelView: View {
                     .labelsHidden()
                 value(controller.intensity.formatted(.percent.precision(.fractionLength(0))))
             }
-            GridRow {
-                Text("Speed")
-                Slider(value: $controller.speed, in: LightingController.speedRange) { Text("Speed") }
-                    .labelsHidden()
-                value(controller.speed.formatted(.number.precision(.fractionLength(1))) + "×")
+            if controller.effect.isTimer {
+                GridRow {
+                    Text("Length")
+                    Slider(value: focusLength, in: LightingController.focusRange) { Text("Length") }
+                        .labelsHidden()
+                    value("\(Int(controller.focusMinutes)) min")
+                }
+            } else {
+                GridRow {
+                    Text("Speed")
+                    Slider(value: $controller.speed, in: LightingController.speedRange) { Text("Speed") }
+                        .labelsHidden()
+                    value(controller.speed.formatted(.number.precision(.fractionLength(1))) + "×")
+                }
+                .disabled(!controller.effect.hasSpeed)
+                .opacity(controller.effect.hasSpeed ? 1 : 0.4)
             }
-            .disabled(!controller.effect.hasSpeed)
-            .opacity(controller.effect.hasSpeed ? 1 : 0.4)
         }
+    }
+
+    /// In steps of five minutes. The slider's own steps would draw a tick mark for each.
+    private var focusLength: Binding<Double> {
+        Binding { controller.focusMinutes } set: { controller.focusMinutes = ($0 / 5).rounded() * 5 }
     }
 
     private func value(_ text: String) -> some View {
         Text(text)
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            .frame(width: 40, alignment: .trailing)
+            .frame(width: 46, alignment: .trailing)
     }
 }
 
 private extension Effect {
-    var reactsToOutside: Bool { isTriggeredByKeys || followsMusic }
     var hasSpeed: Bool { isAnimated && !followsMusic }
+
+    var explanation: String {
+        switch self {
+        case .steady: "Stays at one brightness."
+        case .breathing: "Fades slowly in and out."
+        case .wave: "Swells quickly and recedes slowly, like the sea."
+        case .heartbeat: "Beats twice, then rests."
+        case .candle: "Flickers softly, like a flame."
+        case .blink: "Switches on and off."
+        case .keyPulse: "Lights up on each key press, then fades to a dim glow."
+        case .music: "Moves with whatever your Mac is playing, in any app."
+        case .focus: "A timer you can feel: the light fades slowly while you work, then pulses when time is up."
+        }
+    }
 }
 
 private struct EffectTile: View {
@@ -150,6 +178,22 @@ private struct EffectCurve: Shape {
     }
 }
 
+private struct FocusSession: View {
+    let controller: LightingController
+
+    var body: some View {
+        HStack {
+            Text(controller.focusMinutesLeft > 0 ? "\(controller.focusMinutesLeft) min left" : "Time's up")
+                .font(.callout.weight(.medium))
+                .monospacedDigit()
+            Spacer()
+            Button("Start Again") { controller.restart() }
+                .controlSize(.small)
+                .hoverHint("Starts a new session of the full length.")
+        }
+    }
+}
+
 /// Shown until the first sound arrives. macOS does not tell the app whether it was refused.
 private struct NoMusicHint: View {
     private static let settings = URL(
@@ -184,6 +228,7 @@ struct UnsupportedView: View {
         }
         .padding(16)
         .frame(width: 300, alignment: .leading)
+        .showsHoverHints()
     }
 }
 
@@ -191,5 +236,6 @@ private struct QuitButton: View {
     var body: some View {
         Button("Quit KeyGlow") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
+            .hoverHint("Closes KeyGlow and gives the keyboard light back to macOS.")
     }
 }

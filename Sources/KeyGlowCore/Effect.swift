@@ -7,7 +7,7 @@ import Foundation
 public enum Effect: String, CaseIterable, Identifiable, Sendable {
     case steady, breathing, wave, heartbeat, candle, blink
     case keyPulse = "key pulse"
-    case music
+    case music, focus
 
     public var id: Self { self }
     public var isAnimated: Bool { self != .steady }
@@ -15,6 +15,8 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
     public var isTriggeredByKeys: Bool { self == .keyPulse }
     /// Takes its brightness from what the Mac is playing, instead of from a fixed curve.
     public var followsMusic: Bool { self == .music }
+    /// Runs once over a chosen length of time, instead of repeating.
+    public var isTimer: Bool { self == .focus }
 
     /// Seconds in one cycle at normal speed. For non-repeating effects, a representative span.
     public var cycle: Double {
@@ -27,6 +29,7 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
         case .blink: 1
         case .keyPulse: 1.2
         case .music: 2.4
+        case .focus: 2
         }
     }
 
@@ -63,7 +66,22 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
                 let age = phase * cycle - hit.at
                 return age < 0 ? level : max(level, hit.height - age / 0.6)
             }
+        case .focus:
+            // A very short session, for drawing the effect.
+            return Self.focusLevel(at: time, length: cycle)
         }
+    }
+
+    /// Seconds of pulsing once a focus session is over.
+    static let focusPulseTime = 30.0
+
+    /// Fades slowly over a session of `length` seconds, pulses when time is up, then stays dim.
+    static func focusLevel(at time: Double, length: Double) -> Double {
+        let dimmest = 0.3
+        let overtime = time - length
+        if overtime < 0 { return 1 - (1 - dimmest) * time / length }
+        guard overtime < focusPulseTime else { return dimmest }
+        return dimmest + (1 - dimmest) * (0.5 - 0.5 * cos(2 * .pi * overtime / 1.5))
     }
 }
 

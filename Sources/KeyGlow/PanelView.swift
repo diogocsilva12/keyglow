@@ -1,0 +1,144 @@
+import AppKit
+import KeyGlowCore
+import SwiftUI
+
+struct PanelView: View {
+    @Bindable var controller: LightingController
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            VStack(spacing: 16) {
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(Effect.allCases) { effect in
+                        EffectTile(effect: effect, isSelected: controller.effect == effect) {
+                            controller.effect = effect
+                        }
+                    }
+                }
+                sliders
+            }
+            .disabled(!controller.isOn)
+            .opacity(controller.isOn ? 1 : 0.4)
+            Divider()
+            HStack(alignment: .firstTextBaseline) {
+                OpenAtLoginToggle()
+                Spacer()
+                QuitButton()
+            }
+        }
+        .padding(16)
+        .frame(width: 300)
+        .onAppear { controller.syncIntensityFromSystem() }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Keyboard light").font(.headline)
+                Text(controller.isOn ? "Controlled by KeyGlow" : "Controlled by macOS")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Control the keyboard light", isOn: $controller.isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+    }
+
+    private var sliders: some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+            GridRow {
+                Text("Intensity")
+                Slider(value: $controller.intensity, in: 0...1) { Text("Intensity") }
+                    .labelsHidden()
+                value(controller.intensity.formatted(.percent.precision(.fractionLength(0))))
+            }
+            GridRow {
+                Text("Speed")
+                Slider(value: $controller.speed, in: LightingController.speedRange) { Text("Speed") }
+                    .labelsHidden()
+                value(controller.speed.formatted(.number.precision(.fractionLength(1))) + "×")
+            }
+            .disabled(!controller.effect.isAnimated)
+            .opacity(controller.effect.isAnimated ? 1 : 0.4)
+        }
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .frame(width: 40, alignment: .trailing)
+    }
+}
+
+private struct EffectTile: View {
+    let effect: Effect
+    let isSelected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            VStack(spacing: 6) {
+                EffectCurve(effect: effect)
+                    .stroke(isSelected ? Color.accentColor : .secondary,
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    .frame(height: 24)
+                Text(effect.rawValue.capitalized)
+                    .font(.callout)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(isSelected ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Plots the effect's real brightness curve. Every tile covers the same time span, so tempos compare.
+private struct EffectCurve: Shape {
+    let effect: Effect
+
+    private static let seconds = 5.0
+
+    func path(in rect: CGRect) -> Path {
+        let steps = Int(rect.width * 2)
+        guard steps > 0 else { return Path() }
+        return Path { path in
+            path.addLines((0...steps).map { step in
+                let fraction = Double(step) / Double(steps)
+                return CGPoint(x: rect.minX + rect.width * fraction,
+                               y: rect.maxY - rect.height * effect.level(at: fraction * Self.seconds))
+            })
+        }
+    }
+}
+
+struct UnsupportedView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Can't control this keyboard").font(.headline)
+            Text("KeyGlow found no built-in keyboard light, or this version of macOS changed how it is controlled.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            QuitButton()
+        }
+        .padding(16)
+        .frame(width: 300, alignment: .leading)
+    }
+}
+
+private struct QuitButton: View {
+    var body: some View {
+        Button("Quit KeyGlow") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}

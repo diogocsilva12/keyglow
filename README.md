@@ -29,6 +29,8 @@ KeyGlow is a small macOS menu bar app that controls the light under your Mac's b
 
 **Intensity** sets the peak brightness and **Speed** sets the tempo. For Key Pulse, it sets how quickly each pulse fades. Music sets its own pace, and Focus has **Length** instead. Every effect stays below three flashes per second.
 
+**Never fully dark** keeps a faint glow when Breathing, Wave, Heartbeat or Blink would go dark, so you can still see the keys. It is off until you turn it on.
+
 Rest the pointer on a control for two seconds to see what it does.
 
 To save battery, KeyGlow can do two things. Both are off until you turn them on:

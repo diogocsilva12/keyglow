@@ -61,7 +61,7 @@ public final class LightingController {
         didSet { wake() }
     }
 
-    /// Seconds without typing until the light turns off, or nil to leave it on.
+    /// Seconds without using the keyboard or pointer until the light turns off, or nil to leave it on.
     public var idleLimit: Double? {
         didSet {
             defaults.set(idleLimit, forKey: Key.idleLimit)
@@ -106,7 +106,7 @@ public final class LightingController {
     @ObservationIgnored private let battery: any Battery
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var time = 0.0
-    @ObservationIgnored private var secondsSinceTyping = 0.0
+    @ObservationIgnored private var secondsSinceUse = 0.0
     /// The share of the light output in use, 0...1. It moves gradually towards `dimmingGoal`.
     @ObservationIgnored private var dimming = 1.0
     @ObservationIgnored private var isAsleep = false
@@ -194,12 +194,13 @@ public final class LightingController {
         if isListening, !hasHeardMusic, music.hasHeardSound { hasHeardMusic = true }
 
         let wasIdle = isIdle
-        secondsSinceTyping = wasKeyPressed ? 0 : secondsSinceTyping + seconds
+        let wasUsed = wasKeyPressed || idleLimit != nil && keyPresses.wasPointerUsed()
+        secondsSinceUse = wasUsed ? 0 : secondsSinceUse + seconds
         if isIdle, !wasIdle {
             // Otherwise a change made with the brightness keys would be lost when the light returns.
-            let elapsed = secondsSinceTyping
+            let elapsed = secondsSinceUse
             syncIntensityFromSystem()
-            secondsSinceTyping = elapsed
+            secondsSinceUse = elapsed
         }
 
         let lastDimming = dimming
@@ -210,19 +211,19 @@ public final class LightingController {
         updateActivity()
     }
 
-    private var isIdle: Bool { idleLimit.map { secondsSinceTyping >= $0 } ?? false }
+    private var isIdle: Bool { idleLimit.map { secondsSinceUse >= $0 } ?? false }
 
     private var dimmingGoal: Double {
         let overtime = time - focusMinutes * 60
-        // The end of a focus session has to be seen, even by someone who is not typing.
+        // The end of a focus session has to be seen, even by someone who is not using the Mac.
         if effect.isTimer, overtime >= 0, overtime < Effect.focusPulseTime { return 1 }
         if isIdle { return 0 }
         return dimsOnLowBattery && battery.isLow ? Self.lowBatteryDimming : 1
     }
 
-    /// Changing something counts as typing, so that the result can be seen.
+    /// Changing something counts as use, so that the result can be seen.
     private func wake() {
-        secondsSinceTyping = 0
+        secondsSinceUse = 0
         refresh()
     }
 

@@ -2,19 +2,23 @@ import CoreGraphics
 import Foundation
 import IOKit
 
-/// Reports that a key was pressed, never which one.
+/// Reports that a key was pressed or the pointer was used, never which key or where.
 @MainActor
 public protocol KeyPressDetector: AnyObject {
     /// True if a key has gone down since the last call.
     func wasKeyPressed() -> Bool
+    /// True if a trackpad or mouse has moved, clicked or scrolled since the last call.
+    func wasPointerUsed() -> Bool
 }
 
-/// Detects presses on the built-in keyboard from totals macOS already keeps.
-/// It receives no key events, so it cannot see what is typed and needs no Input Monitoring permission.
+/// Detects presses on the built-in keyboard, and use of any trackpad or mouse, from totals macOS
+/// already keeps. It receives no events, so it cannot see what is typed and needs no Input
+/// Monitoring permission.
 @MainActor
 public final class BuiltInKeyPressDetector: KeyPressDetector {
     private let keyboard: io_service_t
     private var lastCount: UInt32
+    private var lastPointerCounts: [UInt32]
 
     public init() {
         let matching: [String: Any] = [
@@ -23,6 +27,7 @@ public final class BuiltInKeyPressDetector: KeyPressDetector {
         ]
         keyboard = IOServiceGetMatchingService(kIOMainPortDefault, matching as CFDictionary)
         lastCount = Self.keyDownCount
+        lastPointerCounts = Self.pointerCounts
     }
 
     public func wasKeyPressed() -> Bool {
@@ -34,8 +39,22 @@ public final class BuiltInKeyPressDetector: KeyPressDetector {
         return age < 0.15
     }
 
+    public func wasPointerUsed() -> Bool {
+        let counts = Self.pointerCounts
+        defer { lastPointerCounts = counts }
+        return counts != lastPointerCounts
+    }
+
     private static var keyDownCount: UInt32 {
         CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)
+    }
+
+    private static var pointerCounts: [UInt32] {
+        let types: [CGEventType] = [
+            .mouseMoved, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+        ]
+        return types.map { CGEventSource.counterForEventType(.hidSystemState, eventType: $0) }
     }
 
     private func secondsSinceLastEvent() -> Double? {

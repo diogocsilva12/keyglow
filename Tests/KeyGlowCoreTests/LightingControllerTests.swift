@@ -24,6 +24,12 @@ private final class FakeKeys: KeyPressDetector {
         defer { isPressed = false }
         return isPressed
     }
+
+    var isPointerUsed = false
+    func wasPointerUsed() -> Bool {
+        defer { isPointerUsed = false }
+        return isPointerUsed
+    }
 }
 
 @MainActor
@@ -252,6 +258,46 @@ private final class FakeBattery: Battery {
         keys.isPressed = true
         run(controller, seconds: 0.5)
         #expect(light.brightness > 0.02)
+        controller.shutDown()
+    }
+
+    @Test(arguments: Effect.allCases)
+    func usingThePointerTurnsTheLightBackOn(effect: Effect) {
+        music.level = 0.8
+        let controller = makeController(effect)
+        controller.idleLimit = 60
+        run(controller, seconds: 70)
+        #expect(light.brightness == 0)
+
+        light.writes = []
+        keys.isPointerUsed = true
+        run(controller, seconds: 2)
+        #expect(light.writes.max()! > 0.02)
+        controller.shutDown()
+    }
+
+    @Test func usingThePointerKeepsTheLightOn() {
+        let controller = makeController(.steady)
+        controller.idleLimit = 10
+        for _ in 0..<10 {
+            run(controller, seconds: 8)
+            keys.isPointerUsed = true
+        }
+        #expect(light.brightness == 1)
+        controller.shutDown()
+    }
+
+    @Test func thePointerDoesNotSetOffKeyPulse() {
+        let controller = makeController(.keyPulse)
+        controller.idleLimit = 60
+        run(controller, seconds: 5)
+        let glow = light.brightness
+        keys.isPointerUsed = true
+        run(controller, seconds: 0.2)
+        #expect(light.brightness == glow)
+        keys.isPressed = true
+        run(controller, seconds: 0.1)
+        #expect(light.brightness > glow)
         controller.shutDown()
     }
 

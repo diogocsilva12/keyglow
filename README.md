@@ -33,10 +33,10 @@ Rest the pointer on a control for two seconds to see what it does.
 
 To save battery, KeyGlow can do two things. Both are off until you turn them on:
 
-- **Off when not typing** turns the light off after 10 seconds to 30 minutes without typing on the built-in keyboard, whatever the effect. The next key press brings it back. Only the end of a Focus session still shows.
+- **Off when not in use** turns the light off after 10 seconds to 30 minutes without using the built-in keyboard, a trackpad or a mouse, whatever the effect. Using any of them brings it back. Only the end of a Focus session still shows.
 - **Dim on low battery** uses a quarter of the light while the battery is at 20% or less and not charging.
 
-When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. KeyGlow goes online only to ask GitHub for the latest version, once a day and when you click **Check for Updates**. Key Pulse and **Off when not typing** can tell that a key was pressed, but not which one.
+When you switch KeyGlow off or quit it, macOS gets back your original brightness and automatic brightness setting. KeyGlow goes online only to ask GitHub for the latest version, once a day and when you click **Check for Updates**. Key Pulse and **Off when not in use** can tell that a key was pressed, but not which one. **Off when not in use** can also tell that the pointer was used, but not where.
 
 Music is the only effect that needs a permission. The first time you choose it, macOS asks whether KeyGlow may record system audio. KeyGlow measures the sound as it plays and keeps none of it, and it does not use the microphone. It listens only while Music is selected and the display is awake. After an update, macOS may ask again.
 
@@ -79,7 +79,7 @@ Tested on a MacBook Air (M1, 2020) with macOS 26. On that Mac:
 - **No color.** The light is a single white LED channel with no color setting.
 - **No per-key effects.** The whole keyboard is one light zone, so light cannot travel across the keys or spread out from a key you press. Key Pulse lights the whole keyboard instead.
 
-External keyboards are ignored, including for Key Pulse and **Off when not typing**.
+External keyboards are ignored, including for Key Pulse and **Off when not in use**.
 
 ## How it works
 
@@ -88,7 +88,7 @@ External keyboards are ignored, including for Key Pulse and **Off when not typin
 | [`Effect.swift`](Sources/KeyGlowCore/Effect.swift) | Defines each effect as brightness over time |
 | [`LightingController.swift`](Sources/KeyGlowCore/LightingController.swift) | Runs the animation at 30 frames per second, dims or turns off the light to save battery, and takes and returns control of it |
 | [`Backlight.swift`](Sources/KeyGlowCore/Backlight.swift) | Talks to the keyboard through Apple's private `CoreBrightness` framework |
-| [`KeyPressDetector.swift`](Sources/KeyGlowCore/KeyPressDetector.swift) | Detects presses on the built-in keyboard from totals macOS already keeps, without receiving key events |
+| [`KeyPressDetector.swift`](Sources/KeyGlowCore/KeyPressDetector.swift) | Detects key presses and pointer use from totals macOS already keeps, without receiving any events |
 | [`MusicListener.swift`](Sources/KeyGlowCore/MusicListener.swift) | Hears the Mac's audio output through a Core Audio tap |
 | [`MusicFollower.swift`](Sources/KeyGlowCore/MusicFollower.swift) | Turns that sound into brightness, judged next to what the song did recently |
 | [`Battery.swift`](Sources/KeyGlowCore/Battery.swift) | Tells when the battery is low |

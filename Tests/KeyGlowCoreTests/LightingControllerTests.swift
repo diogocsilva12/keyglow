@@ -472,19 +472,58 @@ private final class FakeBattery: Battery {
         controller.shutDown()
     }
 
+    @Test(arguments: Effect.allCases)
+    func neverGoesFullyDarkIfAsked(effect: Effect) {
+        music.level = 0.15
+        let controller = makeController(effect)
+        controller.staysFaintlyLit = true
+        light.writes = []
+        run(controller, seconds: 20)
+        // Steady is written only when it changes. The music level is made up, and set above.
+        #expect((light.writes.min() ?? light.brightness) > (effect.followsMusic ? 0.01 : 0.028))
+        if effect.goesDark { #expect(light.writes.max()! > 0.8) }
+
+        controller.idleLimit = 10
+        run(controller, seconds: 13)
+        #expect(light.brightness == 0)
+        controller.shutDown()
+    }
+
+    @Test(arguments: Effect.allCases.filter(\.goesDark))
+    func goesDarkUnlessAsked(effect: Effect) {
+        let controller = makeController(effect)
+        #expect(!controller.staysFaintlyLit)
+        light.writes = []
+        run(controller, seconds: 20)
+        #expect(light.writes.min()! < 0.01)
+        controller.shutDown()
+    }
+
+    @Test func intensityZeroStaysOffEvenWithTheFaintGlow() {
+        let controller = makeController(.breathing, intensity: 0)
+        controller.staysFaintlyLit = true
+        light.writes = []
+        run(controller, seconds: 5)
+        #expect(light.writes.allSatisfy { $0 == 0 })
+        controller.shutDown()
+    }
+
     @Test func remembersTheNewSettings() {
         let controller = makeController(.steady)
         #expect(controller.idleLimit == nil)
         #expect(!controller.dimsOnLowBattery)
+        #expect(!controller.staysFaintlyLit)
         #expect(controller.focusMinutes == 25)
         controller.idleLimit = 300
         controller.dimsOnLowBattery = true
+        controller.staysFaintlyLit = true
         controller.focusMinutes = 45
         controller.shutDown()
 
         let relaunched = makeController(.steady)
         #expect(relaunched.idleLimit == 300)
         #expect(relaunched.dimsOnLowBattery)
+        #expect(relaunched.staysFaintlyLit)
         #expect(relaunched.focusMinutes == 45)
         relaunched.idleLimit = nil
         relaunched.shutDown()

@@ -17,6 +17,8 @@ public enum Effect: String, CaseIterable, Identifiable, Sendable {
     public var followsMusic: Bool { self == .music }
     /// Runs once over a chosen length of time, instead of repeating.
     public var isTimer: Bool { self == .focus }
+    /// Gets so dark in between that the keys cannot be read. The others always glow a little.
+    var goesDark: Bool { [.breathing, .wave, .heartbeat, .blink].contains(self) }
 
     /// Seconds in one cycle at normal speed. For non-repeating effects, a representative span.
     public var cycle: Double {

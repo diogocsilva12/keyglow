@@ -76,6 +76,14 @@ public final class LightingController {
         }
     }
 
+    /// Keeps a faint glow in the effects that would otherwise go dark in between.
+    public var staysFaintlyLit: Bool {
+        didSet {
+            defaults.set(staysFaintlyLit, forKey: Key.staysFaintlyLit)
+            wake()
+        }
+    }
+
     /// False while the music effect has nothing to follow: either nothing is playing, or macOS
     /// has not allowed KeyGlow to hear it. The two look the same from here.
     public private(set) var hasHeardMusic = false
@@ -88,6 +96,7 @@ public final class LightingController {
         static let focusMinutes = "focusMinutes"
         static let idleLimit = "idleLimit"
         static let dimsOnLowBattery = "dimsOnLowBattery"
+        static let staysFaintlyLit = "staysFaintlyLit"
         static let savedBrightness = "savedBrightness"
         static let savedAutoBrightness = "savedAutoBrightness"
     }
@@ -99,6 +108,8 @@ public final class LightingController {
     private static let watchTime = 0.1
     /// The share of the light output that is left on a low battery.
     private static let lowBatteryDimming = 0.25
+    /// The perceived brightness that `staysFaintlyLit` keeps, which is that of Key Pulse at rest.
+    private static let faintGlow = 0.2
 
     @ObservationIgnored private let backlight: any Backlight
     @ObservationIgnored private let keyPresses: any KeyPressDetector
@@ -132,6 +143,7 @@ public final class LightingController {
             ? 25 : min(max(defaults.double(forKey: Key.focusMinutes), Self.focusRange.lowerBound), Self.focusRange.upperBound)
         idleLimit = defaults.object(forKey: Key.idleLimit) as? Double
         dimsOnLowBattery = defaults.bool(forKey: Key.dimsOnLowBattery)
+        staysFaintlyLit = defaults.bool(forKey: Key.staysFaintlyLit)
 
         battery.onChange = { [weak self] in self?.refresh() }
         if isOn {
@@ -284,6 +296,8 @@ public final class LightingController {
         let level = switch effect {
         case .music: music.level
         case .focus: Effect.focusLevel(at: time, length: focusMinutes * 60)
+        case _ where staysFaintlyLit && effect.goesDark:
+            Self.faintGlow + (1 - Self.faintGlow) * effect.level(at: time)
         default: effect.level(at: time)
         }
         backlight.setBrightness(intensity * dimming * pow(level, perceptualGamma), persist: false)

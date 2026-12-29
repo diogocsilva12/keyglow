@@ -22,6 +22,10 @@ struct PanelView: View {
                     FocusSession(controller: controller)
                 }
                 sliders
+                Toggle("Never fully dark", isOn: $controller.staysFaintlyLit)
+                    .toggleStyle(.checkbox)
+                    .hoverHint("Keeps a faint glow when Breathing, Wave, Heartbeat or Blink would go dark, so you can still see the keys.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .disabled(!controller.isOn)
             .opacity(controller.isOn ? 1 : 0.4)
